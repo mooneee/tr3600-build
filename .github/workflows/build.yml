@@ -3,77 +3,91 @@ name: Build OpenWrt 25.12 for Cudy TR3600 v1
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      # Keep memory available for Go and kernel linking on the hosted runner.
+      JOBS: '2'
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Prepare native Linux build directories
+        shell: bash
         run: |
-          sudo sed -i 's|mirror+file:/etc/apt/apt-mirrors.txt|https://archive.ubuntu.com/ubuntu|' /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null || true
-          for i in 1 2 3; do
-            sudo apt-get update && break
-            echo "apt update failed, retry $i/3"; sleep 15
-          done
-          for i in 1 2 3; do
-            sudo apt-get install -y build-essential clang flex bison g++ gawk \
-              gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
-              python3 rsync unzip zlib1g-dev file wget qemu-utils \
-              libelf-dev dwarves zstd swig && break
-            echo "apt install failed, retry $i/3"; sleep 15
-          done
+          set -euo pipefail
+          # This is an ephemeral GitHub-hosted runner. Remove unused SDKs to
+          # leave room for the native OpenWrt build; no Docker disk is needed.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          sudo mkdir -p "$RUNNER_TEMP/tr3600-build"
+          mkdir -p "$RUNNER_TEMP/tr3600-output"
+          sudo ln -s "$GITHUB_WORKSPACE" /work
+          sudo ln -s "$RUNNER_TEMP/tr3600-build" /build
+          sudo ln -s "$RUNNER_TEMP/tr3600-output" /output
+          df -h /build
+          # OpenWrt probes case-sensitive names and device-node creation.
+          sudo touch /build/tr3600-case-check
+          test ! -e /build/TR3600-CASE-CHECK
+          sudo rm /build/tr3600-case-check
+          sudo mknod /build/tr3600-mknod-check c 1 3
+          sudo rm /build/tr3600-mknod-check
 
-      - name: Clone OpenWrt (openwrt-25.12 branch)
-        run: git clone --depth 1 -b openwrt-25.12 https://github.com/openwrt/openwrt.git openwrt
-
-      - name: Apply TR3600 device patch and EEE fix
+      - name: Build pinned firmware with PassWall and OpenClash
+        shell: bash
         run: |
-          cd openwrt
-          git apply ../patches/*.patch
+          set -euo pipefail
+          # Shared implementation pins OpenWrt, every feed, Go, and Mihomo.
+          # It verifies official download hashes, bakes network/geodata/timezone
+          # defaults, disables both proxy services, validates defconfig requests,
+          # and exports firmware only after target and checksum verification.
+          sudo env JOBS="$JOBS" bash /work/skill/scripts/build-local.sh
 
-      - name: Pre-bake config and geodata
+      - name: Require the TR3600 v1 image and verify its checksum
+        shell: bash
         run: |
-          cp -r files/ openwrt/files/ 2>/dev/null || cp -r files openwrt/
-          mkdir -p openwrt/files/usr/share/v2ray
-          curl -sL --retry 3 -o openwrt/files/usr/share/v2ray/geosite.dat \
-            https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat
-          curl -sL --retry 3 -o openwrt/files/usr/share/v2ray/geoip.dat \
-            https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat
-          ls -la openwrt/files/usr/share/v2ray/
-
-      - name: Add feeds and update
-        run: |
-          cd openwrt
-          echo 'src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main' >> feeds.conf.default
-          echo 'src-git passwall https://github.com/Openwrt-Passwall/openwrt-passwall.git;main' >> feeds.conf.default
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-
-      - name: Configure
-        run: |
-          cd openwrt
-          cp ../config.seed .config
-          make defconfig
-
-      - name: Download sources
-        run: |
-          cd openwrt
-          make download -j$(nproc)
-
-      - name: Build firmware
-        run: |
-          cd openwrt
-          make -j$(nproc) || make -j1 V=s
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tr3600-output/firmware"
+          shopt -s nullglob
+          images=(*cudy_tr3600-v1*sysupgrade.bin)
+          test "${#images[@]}" -eq 1
+          test -s "${images[0]}"
+          test -s profiles.json
+          test -s sha256sums
+          sha256sum -c sha256sums --ignore-missing
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
           name: openwrt-tr3600-v1
           path: |
-            openwrt/bin/targets/mediatek/filogic/*sysupgrade.bin
-            openwrt/bin/targets/mediatek/filogic/sha256sums
-            openwrt/bin/targets/mediatek/filogic/profiles.json
+            ${{ runner.temp }}/tr3600-output/firmware/*cudy_tr3600-v1*sysupgrade.bin
+            ${{ runner.temp }}/tr3600-output/firmware/*cudy_tr3600-v1*.manifest
+            ${{ runner.temp }}/tr3600-output/firmware/sha256sums
+            ${{ runner.temp }}/tr3600-output/firmware/profiles.json
+            ${{ runner.temp }}/tr3600-output/config.full
+            ${{ runner.temp }}/tr3600-output/config.diff
+            ${{ runner.temp }}/tr3600-output/source-commits.txt
+            ${{ runner.temp }}/tr3600-output/feeds.conf
+            ${{ runner.temp }}/tr3600-output/build-info.txt
+            ${{ runner.temp }}/tr3600-output/*.sha256
+            ${{ runner.temp }}/tr3600-output/geodata-release.json
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 30
+
+      - name: Upload complete logs and build provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-tr3600-v1-build-log
+          path: |
+            ${{ runner.temp }}/tr3600-output/
+            !${{ runner.temp }}/tr3600-output/firmware/**
+          if-no-files-found: warn
+          retention-days: 14

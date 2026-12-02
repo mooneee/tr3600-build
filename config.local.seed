@@ -1,0 +1,5 @@
+# User configuration: repository defaults plus OpenClash.
+# Appended to config.seed by skill/scripts/build-local.sh.
+CONFIG_PACKAGE_luci-app-openclash=y
+# CONFIG_PACKAGE_dnsmasq is not set
+CONFIG_PACKAGE_dnsmasq-full=y
