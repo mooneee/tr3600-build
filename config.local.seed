@@ -3,3 +3,10 @@
 CONFIG_PACKAGE_luci-app-openclash=y
 # CONFIG_PACKAGE_dnsmasq is not set
 CONFIG_PACKAGE_dnsmasq-full=y
+
+# ZTE F50 USB tethering: cover RNDIS, CDC Ethernet/ECM and CDC NCM.
+# Select the actual enumerated network device in LuCI after connecting F50.
+CONFIG_PACKAGE_kmod-usb-net-rndis=y
+CONFIG_PACKAGE_kmod-usb-net-cdc-ether=y
+CONFIG_PACKAGE_kmod-usb-net-cdc-ncm=y
+CONFIG_PACKAGE_usb-modeswitch=y
