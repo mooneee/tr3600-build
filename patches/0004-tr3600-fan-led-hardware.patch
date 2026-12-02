@@ -1,0 +1,82 @@
+Subject: [PATCH] mediatek: correct TR3600 v1 fan and status LEDs
+
+Follow the hardware-tested PWM0/GPIO13 and red46/white48 mapping reported in
+https://github.com/openwrt/openwrt/pull/24596#issuecomment-5226298465
+and carried by the later device support proposal:
+https://github.com/openwrt/openwrt/pull/25860
+
+Keep the existing GPIO6 fan supply regulator and all other board settings.
+Use two PWM arguments to match this fixed branch provider #pwm-cells = <2>.
+The generated firmware still requires validation on the user's physical unit.
+
+--- a/target/linux/mediatek/dts/mt7987b-cudy-tr3600-v1.dts
++++ b/target/linux/mediatek/dts/mt7987b-cudy-tr3600-v1.dts
+@@ -14,10 +14,10 @@
+ 
+ 	aliases {
+ 		label-mac-device = &gmac1;
+-		led-boot = &led_status_white;
+-		led-failsafe = &led_status_blue;
+-		led-running = &led_status_blue;
+-		led-upgrade = &led_status_blue;
++		led-boot = &led_sys_red;
++		led-failsafe = &led_sys_red;
++		led-running = &led_sys_white;
++		led-upgrade = &led_sys_white;
+ 		serial0 = &uart0;
+ 	};
+ 
+@@ -34,16 +34,16 @@
+ 	gpio-leds {
+ 		compatible = "gpio-leds";
+ 
+-		led_status_blue: led-0 {
+-			color = <LED_COLOR_ID_BLUE>;
++		led_sys_red: led-0 {
++			color = <LED_COLOR_ID_RED>;
++			function = LED_FUNCTION_STATUS;
++			gpios = <&pio 46 GPIO_ACTIVE_LOW>;
++		};
++
++		led_sys_white: led-1 {
++			color = <LED_COLOR_ID_WHITE>;
+ 			function = LED_FUNCTION_STATUS;
+ 			gpios = <&pio 48 GPIO_ACTIVE_LOW>;
+-		};
+-
+-		led_status_white: led-1 {
+-			color = <LED_COLOR_ID_WHITE>;
+-			function = LED_FUNCTION_STATUS;
+-			gpios = <&pio 46 GPIO_ACTIVE_LOW>;
+ 		};
+ 	};
+ 
+@@ -82,7 +82,7 @@
+ 
+ &fan {
+ 	fan-supply = <&fan_3p3v>;
+-	pwms = <&pwm 1 50000 0>;
++	pwms = <&pwm 0 50000>;
+ 	status = "okay";
+ };
+ 
+@@ -151,18 +151,9 @@
+ 	};
+ };
+ 
+-&pio {
+-	pwm1_pins: pwm1-pins {
+-		mux {
+-			function = "pwm";
+-			groups = "pwm1_0";
+-		};
+-	};
+-};
+-
+ &pwm {
+ 	pinctrl-names = "default";
+-	pinctrl-0 = <&pwm1_pins>;
++	pinctrl-0 = <&pwm_pins>;
+ 	status = "okay";
+ };
+ 

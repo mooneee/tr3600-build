@@ -1,0 +1,27 @@
+Subject: [PATCH] uboot-envtools: locate TR3600 v1 environment in UBI
+
+Backport the TR3600 environment location described by:
+https://github.com/openwrt/openwrt/pull/25860
+The vendor development archive also specifies the u-boot-env UBI volume
+with environment size/erase size 0x80000 and one sector.
+
+Only register the actual environment volume if found. This change configures
+the tools; it does not write bootloader variables or implement slot switching.
+
+--- a/package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic
++++ b/package/boot/uboot-tools/uboot-envtools/files/mediatek_filogic
+@@ -130,6 +130,14 @@
+ iptime,ax3000m)
+ 	ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x20000" "0x80000"
+ 	;;
++cudy,tr3600-v1)
++	. /lib/upgrade/nand.sh
++	envubi=$(nand_find_ubi ubi)
++	if [ -n "$envubi" ]; then
++		envvol=$(nand_find_volume "$envubi" u-boot-env)
++		[ -z "$envvol" ] || ubootenv_add_uci_config "/dev/$envvol" "0x0" "0x80000" "0x80000" "1"
++	fi
++	;;
+ dlink,aquila-pro-ai-e30-a1|\
+ dlink,aquila-pro-ai-m30-a1|\
+ dlink,aquila-pro-ai-m60-a1)

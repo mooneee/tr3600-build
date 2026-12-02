@@ -18,3 +18,4 @@ CONFIG_PACKAGE_kmod-gpio-button-hotplug=y
 CONFIG_PACKAGE_kmod-usb3=y
 CONFIG_PACKAGE_kmod-mt7990-firmware=y
 CONFIG_PACKAGE_mt7987-2p5g-phy-firmware=y
+CONFIG_PACKAGE_ethtool=y
