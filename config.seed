@@ -16,7 +16,8 @@ CONFIG_PACKAGE_xray-core=y
 CONFIG_PACKAGE_sing-box=y
 CONFIG_PACKAGE_chinadns-ng=y
 CONFIG_PACKAGE_dns2socks=y
-CONFIG_PACKAGE_dns2tcp=y
+# Current PassWall uses ChinaDNS-NG for direct TCP DNS upstreams;
+# dns2tcp was removed from its feed. Keep ChinaDNS-NG and DNS2SOCKS required.
 CONFIG_PACKAGE_microsocks=y
 CONFIG_PACKAGE_tcping=y
 CONFIG_PACKAGE_haproxy=y
