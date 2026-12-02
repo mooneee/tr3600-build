@@ -237,12 +237,37 @@ FIRMWARE="$(find "$TARGET" -maxdepth 1 -type f -name '*cudy_tr3600-v1*sysupgrade
 [[ -n "$FIRMWARE" && "$(printf '%s\n' "$FIRMWARE" | wc -l)" -eq 1 ]]
 [[ -s "$FIRMWARE" && -s "$TARGET/profiles.json" && -s "$TARGET/sha256sums" ]]
 (cd "$TARGET" && sha256sum -c sha256sums --ignore-missing)
+python3 - "$FIRMWARE" "$TARGET/sha256sums" <<'PY'
+import hashlib, pathlib, sys
+image, sums = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+matches = [row.split()[0] for row in sums.read_text().splitlines()
+           if len(row.split()) == 2 and row.split()[1].lstrip('*') == image.name]
+assert len(matches) == 1, 'Firmware must have exactly one SHA256 entry'
+digest = hashlib.sha256()
+with image.open('rb') as stream:
+    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+        digest.update(chunk)
+assert digest.hexdigest() == matches[0], 'Firmware SHA256 mismatch'
+print('Verified exact firmware checksum:', digest.hexdigest(), image.name)
+PY
 python3 - "$TARGET/profiles.json" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
 assert 'cudy_tr3600-v1' in data['profiles'], 'TR3600 profile missing'
 assert data['target'] == 'mediatek/filogic', 'Unexpected firmware target'
 print('Verified TR3600 v1 profile and target.')
+PY
+python3 - "$TARGET" "$OUTPUT/config.requested" <<'PY'
+import pathlib, re, sys
+target, requested = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]).read_text()
+manifests = list(target.glob('*cudy_tr3600-v1*.manifest'))
+assert len(manifests) == 1, 'Expected one TR3600 package manifest'
+installed = {line.split()[0] for line in manifests[0].read_text().splitlines() if line.strip()}
+required = set(re.findall(r'^CONFIG_PACKAGE_([^=]+)=y$', requested, re.M))
+missing = sorted(required - installed)
+if missing:
+    sys.exit('Requested packages missing from firmware manifest: ' + ', '.join(missing))
+print('Verified all', len(required), 'requested packages in the firmware manifest.')
 PY
 mkdir -p "$OUTPUT/firmware"
 cp -a "$TARGET/." "$OUTPUT/firmware/"
