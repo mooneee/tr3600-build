@@ -14,6 +14,7 @@ OPENWRT_COMMIT=1ae48a30b49e7bce0b4df7b0b3982ab5b2adbe11
 GO_VERSION=1.27.4
 MIHOMO_VERSION=v1.19.34
 MIHOMO_SHA256=daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f
+GEODATA_TAG=202612012205
 mkdir -p "$OUTPUT" /build/downloads
 exec > >(tee -a "$OUTPUT/build.log") 2>&1
 
@@ -137,18 +138,19 @@ echo '[5/9] Assemble network defaults, geodata, and verified Mihomo core'
 mkdir -p files
 cp -a "$WORK/files/." files/
 mkdir -p files/usr/share/v2ray files/etc/openclash/core files/etc/uci-defaults
-# Pin the geodata release once per build volume; retain its official checksums.
+# Fixed release and GitHub asset SHA256 values avoid unauthenticated API limits.
 GEODATA=/build/downloads/geodata
 mkdir -p "$GEODATA"
-if [[ ! -s "$GEODATA/release.json" ]]; then
-  curl -fL --retry 5 https://api.github.com/repos/Loyalsoldier/v2ray-rules-dat/releases/latest \
-    -o "$GEODATA/release.json.tmp"
-  mv "$GEODATA/release.json.tmp" "$GEODATA/release.json"
-fi
-GEODATA_TAG="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"])' "$GEODATA/release.json")"
+cat > "$GEODATA/release.json" <<JSON
+{"tag_name":"$GEODATA_TAG","html_url":"https://github.com/Loyalsoldier/v2ray-rules-dat/releases/tag/$GEODATA_TAG","verification":"Pinned SHA256 values from the official GitHub release assets"}
+JSON
 for name in geosite.dat geoip.dat; do
   base="https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/$GEODATA_TAG"
-  curl -fL --retry 5 "$base/$name.sha256sum" -o "$GEODATA/$name.sha256sum"
+  case "$name" in
+    geosite.dat) digest=080c7d6bc0244218f978c0cf9f09f170f583ef4929c1b5a35b771b18255e20be ;;
+    geoip.dat) digest=9dc8e7de8db8300ce27b606f4a30632265713d2f33bcc568c0d2c44c825c8687 ;;
+  esac
+  printf '%s  %s\n' "$digest" "$name" > "$GEODATA/$name.sha256sum"
   if ! (cd "$GEODATA" && sha256sum -c "$name.sha256sum" --status); then
     curl -fL --retry 5 "$base/$name" -o "$GEODATA/$name"
   fi
